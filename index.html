@@ -611,6 +611,23 @@
       return email.trim().toLowerCase().replace(/\./g, "_dot_");
     }
 
+    function formatFirstLoginDate(isoStr) {
+      if (!isoStr) return "";
+      try {
+        const d = new Date(isoStr);
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleString("fr-CA", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+      } catch (e) {
+        return "";
+      }
+    }
+
     // ==================== PARSING DDN & CALCUL D'ÂGE ====================
     function parseBirthDate(val) {
       if (val === null || val === undefined || val === "" || val === "-") return null;
@@ -863,9 +880,12 @@
             return;
           }
 
-          if (!member.activated) {
+          if (!member.activated || !member.firstLoginAt) {
+            const firstLoginTimestamp = member.firstLoginAt || firebaseUser.metadata?.creationTime || new Date().toISOString();
             const updated = list.map(m =>
-              m.email && m.email.toLowerCase() === email ? { ...m, activated: true } : m
+              m.email && m.email.toLowerCase() === email
+                ? { ...m, activated: true, firstLoginAt: firstLoginTimestamp }
+                : m
             );
             setDoc(membersRef, { list: updated }).catch(() => {});
           }
@@ -1190,7 +1210,7 @@
       }
 
       const { doc, setDoc } = window.firestoreOps;
-      const updated = [...members, { id: Date.now().toString(), name, email }];
+      const updated = [...members, { id: Date.now().toString(), name, email, activated: false }];
       await setDoc(doc(window.db, "dekhockey", "members"), { list: updated });
 
       document.getElementById("admin-member-name").value = "";
@@ -1216,18 +1236,27 @@
         tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Aucun membre enregistré.</td></tr>`;
         return;
       }
-      tbody.innerHTML = members.map(m => `
-        <tr>
-          <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(m.name)}</td>
-          <td class="py-2.5 px-3 text-slate-600">${escapeHtml(m.email || "-")}</td>
-          <td class="py-2.5 px-3">
-            <span class="bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">Autorisé</span>
-          </td>
-          <td class="py-2.5 px-3 text-right">
-            <button onclick="adminRemoveMember('${escapeHtml(m.id)}')" class="text-xs text-red-600 hover:underline font-medium">Supprimer</button>
-          </td>
-        </tr>
-      `).join("");
+      tbody.innerHTML = members.map(m => {
+        const isActive = Boolean(m.activated || m.firstLoginAt);
+        const dateFormatted = formatFirstLoginDate(m.firstLoginAt);
+        const statusHtml = isActive
+          ? `<div>
+               <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">Actif</span>
+               ${dateFormatted ? `<div class="text-[11px] text-slate-500 mt-1">1re connexion : ${escapeHtml(dateFormatted)}</div>` : ""}
+             </div>`
+          : `<span class="bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">En attente (1re visite)</span>`;
+
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(m.name)}</td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(m.email || "-")}</td>
+            <td class="py-2.5 px-3">${statusHtml}</td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="adminRemoveMember('${escapeHtml(m.id)}')" class="text-xs text-red-600 hover:underline font-medium">Supprimer</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     // ==================== ADMIN #2 : GESTION DES COTES (DRAG & DROP) ====================
