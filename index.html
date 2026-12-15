@@ -1,4 +1,4 @@
-<!-- Version : v18 - DekHockey Drummond -->
+<!-- Version : v19 - DekHockey Drummond -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -1403,6 +1403,22 @@
       input.value = "";
     }
 
+    async function adminEditColumn(idx) {
+      const currentName = excelColumns[idx];
+      if (currentName === undefined) return;
+      const newName = prompt("Nouveau nom de la colonne :", currentName);
+      if (newName === null) return;
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === currentName) return;
+      if (excelColumns.some((c, i) => i !== idx && c.toLowerCase() === trimmed.toLowerCase())) {
+        alert("Une colonne porte déjà ce nom.");
+        return;
+      }
+      const updated = [...excelColumns];
+      updated[idx] = trimmed;
+      await saveColumns(updated);
+    }
+
     async function adminDeleteColumn(idx) {
       const updated = excelColumns.filter((_, i) => i !== idx);
       await saveColumns(updated);
@@ -1447,9 +1463,14 @@
             <span class="text-xs font-bold text-slate-400 w-5">${idx + 1}.</span>
             <span class="font-bold text-slate-800 text-sm">${escapeHtml(col)}</span>
           </div>
-          <button type="button" onclick="adminDeleteColumn(${idx})" class="text-xs text-red-600 hover:underline font-medium">
-            Supprimer
-          </button>
+          <div class="flex items-center gap-3 shrink-0">
+            <button type="button" onclick="adminEditColumn(${idx})" class="text-xs text-slate-600 hover:text-slate-900 hover:underline font-medium">
+              Modifier
+            </button>
+            <button type="button" onclick="adminDeleteColumn(${idx})" class="text-xs text-red-600 hover:underline font-medium">
+              Supprimer
+            </button>
+          </div>
         </div>
       `).join("");
     }
