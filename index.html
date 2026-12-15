@@ -582,6 +582,7 @@
     let excelColumns = [];
     let seasons = [];
     let batches = [];
+    let allBatchVotesCache = {};
 
     let currentUser = null;
     let selectedAdminBatchId = null;
@@ -596,6 +597,7 @@
     let unsubMembers = null;
     let unsubBatches = null;
     let unsubVotes = null;
+    let unsubAllAdminBatchVotes = [];
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return "";
@@ -626,6 +628,17 @@
       } catch (e) {
         return "";
       }
+    }
+
+    function hasMemberActivityInBatches(email) {
+      if (!email) return false;
+      const safeKey = emailToKey(email);
+      const legacyKey = email.toLowerCase();
+      return Object.values(allBatchVotesCache).some(votesObj => {
+        if (!votesObj) return false;
+        const userVotes = votesObj[safeKey] || votesObj[legacyKey];
+        return userVotes && Object.keys(userVotes).length > 0;
+      });
     }
 
     // ==================== PARSING DDN & CALCUL D'ÂGE ====================
@@ -900,11 +913,31 @@
       });
     }
 
+    function cleanupAdminBatchVoteListeners() {
+      unsubAllAdminBatchVotes.forEach(fn => { if (typeof fn === "function") fn(); });
+      unsubAllAdminBatchVotes = [];
+    }
+
     function cleanupListeners() {
       if (unsubSettings) { unsubSettings(); unsubSettings = null; }
       if (unsubMembers) { unsubMembers(); unsubMembers = null; }
       if (unsubBatches) { unsubBatches(); unsubBatches = null; }
       if (unsubVotes) { unsubVotes(); unsubVotes = null; }
+      cleanupAdminBatchVoteListeners();
+    }
+
+    function syncAdminBatchVotesListeners() {
+      cleanupAdminBatchVoteListeners();
+      const { doc, onSnapshot } = window.firestoreOps;
+      batches.forEach(b => {
+        const unsub = onSnapshot(doc(window.db, "dekhockey", b.id), (snap) => {
+          allBatchVotesCache[b.id] = snap.exists() ? (snap.data().votes || {}) : {};
+          if (currentUser?.role === "admin") {
+            renderAdminMembers();
+          }
+        });
+        unsubAllAdminBatchVotes.push(unsub);
+      });
     }
 
     function startFirestoreListeners() {
@@ -955,6 +988,7 @@
         batches = snap.exists() ? (snap.data().list || []) : [];
         if (currentUser?.role === "admin") {
           if (!selectedAdminBatchId && batches.length > 0) selectedAdminBatchId = batches[0].id;
+          syncAdminBatchVotesListeners();
           renderAdminBatches();
           renderAdminDetails();
         } else if (currentUser?.role === "member") {
@@ -1237,12 +1271,15 @@
         return;
       }
       tbody.innerHTML = members.map(m => {
-        const isActive = Boolean(m.activated || m.firstLoginAt);
+        const hasVotedBefore = hasMemberActivityInBatches(m.email);
+        const isActive = Boolean(m.activated || m.firstLoginAt || hasVotedBefore);
         const dateFormatted = formatFirstLoginDate(m.firstLoginAt);
         const statusHtml = isActive
           ? `<div>
                <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">Actif</span>
-               ${dateFormatted ? `<div class="text-[11px] text-slate-500 mt-1">1re connexion : ${escapeHtml(dateFormatted)}</div>` : ""}
+               ${dateFormatted
+                 ? `<div class="text-[11px] text-slate-500 mt-1">1re connexion : ${escapeHtml(dateFormatted)}</div>`
+                 : `<div class="text-[11px] text-slate-400 mt-1">Activé avant suivi</div>`}
              </div>`
           : `<span class="bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">En attente (1re visite)</span>`;
 
@@ -1726,8 +1763,11 @@
       unsubVotes = onSnapshot(doc(window.db, "dekhockey", batch.id), (snap) => {
         const snapData = snap.exists() ? snap.data() : {};
         currentVotes = snapData.votes || {};
+        allBatchVotesCache[batch.id] = currentVotes;
         const adminDecisions = snapData.adminDecisions || {};
         window.currentAdminDecisions = adminDecisions;
+
+        renderAdminMembers();
 
         document.getElementById("admin-progress-cards").innerHTML = members.map(m => {
           const mv = getMemberVotesObj(currentVotes, m.email);
@@ -1871,8 +1911,6 @@
       const { reasonCol } = identifyColumns(orderedCols);
       const adminDecisions = window.currentAdminDecisions || {};
 
-      // Construire l'ordre exact des colonnes de l'export :
-      // Toutes les colonnes configurées, en insérant "Décision finale Admin" JUSTE AVANT la colonne Raison
       const headers = [];
       let decisionInserted = false;
 
@@ -1931,7 +1969,6 @@
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
 
-      // Styles Excel (En-têtes + Lignes rouges ou vertes selon Décision finale Admin)
       const headerStyle = {
         font: { bold: true, color: { rgb: "FFFFFF" }, sz: 11 },
         fill: { fgColor: { rgb: "1E293B" } },
@@ -1990,7 +2027,6 @@
         }
       }
 
-      // Ajuster automatiquement la largeur des colonnes
       ws["!cols"] = headers.map((h, cIdx) => {
         let maxLen = String(h).length + 3;
         for (let r = 1; r < aoa.length; r++) {
