@@ -1626,6 +1626,18 @@
     }
 
     // ==================== ADMIN #6 : SUIVI & COMPILATION ====================
+    async function adminRenameBatch(id) {
+      const batch = batches.find(b => b.id === id);
+      if (!batch) return;
+      const newName = prompt("Nouveau nom de la batch :", batch.name);
+      if (newName === null) return;
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === batch.name) return;
+      const { doc, setDoc } = window.firestoreOps;
+      const updated = batches.map(b => b.id === id ? { ...b, name: trimmed } : b);
+      await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
+    }
+
     async function adminToggleBatch(id) {
       const { doc, setDoc } = window.firestoreOps;
       const updated = batches.map(b => b.id === id ? { ...b, active: !b.active } : b);
@@ -1681,7 +1693,8 @@
                 ${activeNow ? "Active" : "Fermée"}
               </span>
             </td>
-            <td class="py-2.5 px-3 text-right space-x-3 text-xs font-semibold" onclick="event.stopPropagation()">
+            <td class="py-2.5 px-3 text-right space-x-3 text-xs font-semibold whitespace-nowrap" onclick="event.stopPropagation()">
+              <button onclick="adminRenameBatch('${escapeHtml(b.id)}')" class="text-slate-600 hover:text-slate-900 hover:underline">Renommer</button>
               <button onclick="adminToggleBatch('${escapeHtml(b.id)}')" class="text-blue-600 hover:underline">${b.active ? "Désactiver" : "Activer"}</button>
               <button onclick="adminDeleteBatch('${escapeHtml(b.id)}')" class="text-red-600 hover:underline">Supprimer</button>
             </td>
