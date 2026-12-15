@@ -1,0 +1,2226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comité des Cotes - DekHockey Drummond</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      sendPasswordResetEmail, signOut, onAuthStateChanged,
+      updateEmail, updatePassword, EmailAuthProvider, reauthenticateWithCredential,
+      setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCIH_Qdzcgr411GNrcFUT6bM2qO748d8gU",
+      authDomain: "ajustement-des-cotes.firebaseapp.com",
+      projectId: "ajustement-des-cotes",
+      storageBucket: "ajustement-des-cotes.firebasestorage.app",
+      messagingSenderId: "451136164666",
+      appId: "1:451136164666:web:5d6f4e8f2388a5e5eab603"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+    window.db = db;
+    window.auth = auth;
+    window.firestoreOps = { doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot };
+    window.authOps = {
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      sendPasswordResetEmail,
+      signOut,
+      onAuthStateChanged,
+      updateEmail,
+      updatePassword,
+      EmailAuthProvider,
+      reauthenticateWithCredential
+    };
+    window.dispatchEvent(new Event('firebase-ready'));
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+
+  <!-- EN-TÊTE -->
+  <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          DK
+        </div>
+        <div>
+          <h1 class="font-bold text-lg text-slate-900 leading-tight">Comité des Cotes</h1>
+          <p class="text-xs text-slate-500">DekHockey Drummond</p>
+        </div>
+      </div>
+
+      <div id="header-user-info" class="hidden flex items-center gap-3">
+        <button onclick="openProfileModal()" title="Modifier mon profil"
+          class="text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg border border-slate-200 transition flex items-center gap-1.5">
+          <span id="header-username"></span>
+          <span class="text-xs text-slate-400">✎</span>
+        </button>
+        <button onclick="logout()" class="text-xs font-semibold text-red-600 hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg transition">
+          Déconnexion
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-8">
+
+    <!-- ==================== CHARGEMENT INITIAL ==================== -->
+    <div id="view-loading" class="text-center py-16 text-slate-500 text-sm font-medium">
+      Chargement de la session...
+    </div>
+
+    <!-- ==================== 1. PAGE DE CONNEXION & ACTIVATION ==================== -->
+    <section id="view-login" class="hidden max-w-md mx-auto mt-6">
+      <div class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 sm:p-8">
+        <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-6">
+          <button type="button" id="tab-signin" onclick="switchAuthMode('signin')"
+            class="py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-sm transition">
+            Connexion
+          </button>
+          <button type="button" id="tab-signup" onclick="switchAuthMode('signup')"
+            class="py-2 text-xs font-bold rounded-lg text-slate-500 hover:text-slate-800 transition">
+            Première visite
+          </button>
+        </div>
+
+        <div class="text-center mb-6">
+          <h2 id="auth-title" class="text-2xl font-bold text-slate-900">Connexion</h2>
+          <p id="auth-subtitle" class="text-sm text-slate-500 mt-1">Accès membres du comité et administration</p>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event)" autocomplete="on" class="space-y-4">
+          <div>
+            <label for="login-email" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Courriel</label>
+            <input type="email" id="login-email" name="email" autocomplete="username email" required placeholder="votre@courriel.com"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="login-password" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Mot de passe</label>
+              <button type="button" id="btn-forgot-pass" onclick="handleForgotPassword()"
+                class="text-xs text-blue-600 hover:underline font-medium">
+                Mot de passe oublié ?
+              </button>
+            </div>
+            <input type="password" id="login-password" name="password" autocomplete="current-password" required minlength="6" placeholder="Minimum 6 caractères"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+          </div>
+
+          <div id="remember-me-box" class="flex items-center justify-between">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+              <input type="checkbox" id="login-remember" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+              <span>Se souvenir de mes identifiants</span>
+            </label>
+          </div>
+
+          <div id="signup-confirm-box" class="hidden">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Confirmer le mot de passe</label>
+            <input type="password" id="login-password-confirm" autocomplete="new-password" minlength="6" placeholder="Confirmez votre mot de passe"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+            <p class="text-[11px] text-slate-500 mt-1.5">
+              Votre courriel doit préalablement avoir été ajouté par l'administrateur.
+            </p>
+          </div>
+
+          <div id="login-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-sm p-3 rounded-xl"></div>
+          <div id="login-success" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm p-3 rounded-xl"></div>
+
+          <button type="submit" id="auth-submit-btn"
+            class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-sm transition">
+            Se connecter
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== 2. ESPACE VOTE MEMBRE ==================== -->
+    <section id="view-member" class="hidden max-w-3xl mx-auto">
+
+      <!-- Listing des batchs à faire avec progression pour le membre -->
+      <div id="member-batches-overview" class="hidden bg-white rounded-2xl border border-slate-200 p-5 mb-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mes listes de révision (Batchs actives)</h3>
+          <span id="member-batches-count" class="text-xs font-semibold text-slate-500"></span>
+        </div>
+        <div id="member-batches-list" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"></div>
+      </div>
+
+      <!-- Aucune batch active -->
+      <div id="member-no-batch" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm">
+        <h3 class="text-xl font-bold text-slate-800 mb-2">Aucun dossier ouvert présentement</h3>
+        <p class="text-sm text-slate-500">Aucune liste de révision n'est active pour le moment. Revenez un peu plus tard.</p>
+      </div>
+
+      <!-- Zone de vote -->
+      <div id="member-vote-area" class="hidden">
+        <!-- Progression -->
+        <div class="mb-4">
+          <div class="flex justify-between text-xs font-bold text-slate-600 mb-1.5">
+            <span id="progress-label">Dossier 1 sur 10</span>
+            <span id="progress-percent">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div id="progress-fill" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Carte joueur complète -->
+        <div id="vote-card" class="bg-white rounded-2xl border border-slate-200 shadow-md p-6 sm:p-8">
+          <!-- En-tête fiche joueur -->
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5 mb-5">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Fiche du joueur</span>
+              <h2 id="player-name" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">-</h2>
+            </div>
+            <div class="flex gap-2.5">
+              <div class="bg-slate-100 border border-slate-200 px-4 py-2 rounded-xl text-center">
+                <span class="block text-[10px] font-bold uppercase text-slate-500">Cote actuelle</span>
+                <span id="player-current-cote" class="text-xl font-black text-slate-800">-</span>
+              </div>
+              <div class="bg-blue-50 border border-blue-200 px-4 py-2 rounded-xl text-center">
+                <span class="block text-[10px] font-bold uppercase text-blue-600">Cote désirée</span>
+                <span id="player-requested-cote" class="text-xl font-black text-blue-700">-</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Grille ordonnée selon les colonnes de l'admin -->
+          <div id="player-all-fields-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5"></div>
+
+          <!-- Raison -->
+          <div class="space-y-4 mb-6">
+            <div id="player-reason-box">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Raison</h4>
+              <div id="player-reason" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                -
+              </div>
+            </div>
+
+            <div id="existing-vote-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-xs text-amber-800">
+              Votre choix enregistré pour ce joueur : <strong id="existing-vote-text" class="uppercase"></strong>
+            </div>
+
+            <!-- Menu déroulant des cotes -->
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Cote proposée / retenue</label>
+              <select id="vote-cote-select"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                <option value="">-- Sélectionner une cote --</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Note personnelle (optionnel)</label>
+              <input type="text" id="vote-note" placeholder="Ajouter un commentaire pour l'administrateur..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+            </div>
+          </div>
+
+          <!-- Boutons de vote -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <button onclick="castVote('Refusé')"
+              class="bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 hover:border-red-600 font-bold py-3.5 rounded-xl transition flex items-center justify-center gap-2">
+              ✕ Refuser
+            </button>
+            <button onclick="castVote('Abstention')"
+              class="bg-slate-100 hover:bg-slate-600 text-slate-700 hover:text-white border border-slate-300 hover:border-slate-600 font-bold py-3.5 rounded-xl transition flex items-center justify-center gap-2">
+              — Je m'abstiens
+            </button>
+            <button onclick="castVote('Approuvé')"
+              class="bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 font-bold py-3.5 rounded-xl transition flex items-center justify-center gap-2">
+              ✓ Approuver
+            </button>
+          </div>
+
+          <!-- Navigation -->
+          <div class="flex items-center justify-between mt-6 pt-4 border-t border-slate-100">
+            <button id="btn-prev" onclick="goPrev()"
+              class="text-sm font-semibold text-slate-500 hover:text-slate-900 disabled:opacity-30 disabled:pointer-events-none transition">
+              ← Revenir en arrière
+            </button>
+            <button id="btn-next" onclick="goNext()"
+              class="text-sm font-semibold text-slate-500 hover:text-slate-900 disabled:opacity-30 disabled:pointer-events-none transition">
+              Suivant →
+            </button>
+          </div>
+        </div>
+
+        <!-- Écran fin de batch -->
+        <div id="vote-completed" class="hidden bg-white rounded-2xl border border-emerald-200 shadow-md p-8 text-center">
+          <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl font-bold mx-auto mb-4">
+            ✓
+          </div>
+          <h3 class="text-2xl font-bold text-slate-900 mb-2">Tous les dossiers sont complétés !</h3>
+          <p class="text-sm text-slate-500 mb-6">Vos votes ont bien été enregistrés. Vous pouvez revenir sur vos choix à tout moment tant que la batch est active.</p>
+          <button onclick="restartReview()"
+            class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-6 py-2.5 rounded-xl text-sm transition">
+            Revoir mes votes depuis le début
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. ESPACE ADMINISTRATEUR ==================== -->
+    <section id="view-admin" class="hidden space-y-6">
+
+      <!-- #1 & #2 CARTES COMPACTES OUVRANT DES POP-UPS -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- #1 MEMBRES DU COMITÉ -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900 mb-1">1. Membres du comité</h2>
+            <p id="admin-members-summary" class="text-xs text-slate-500">0 membre autorisé</p>
+          </div>
+          <button onclick="openMembersModal()"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition shrink-0">
+            Gérer les membres
+          </button>
+        </div>
+
+        <!-- #2 GESTION DES COTES -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900 mb-1">2. Gestion des cotes</h2>
+            <p id="admin-cotes-summary" class="text-xs text-slate-500">0 cote configurée</p>
+          </div>
+          <button onclick="openCotesModal()"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition shrink-0">
+            Gérer les cotes
+          </button>
+        </div>
+      </div>
+
+      <!-- #3 GESTION DES COLONNES EXCEL (DRAG & DROP) -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">3. Gestion des colonnes d'importation Excel</h2>
+        <p class="text-xs text-slate-500 mb-4">Définissez les colonnes attendues dans vos fichiers Excel et glissez-les avec la souris pour établir leur ordre exact.</p>
+
+        <form onsubmit="adminAddColumn(event)" class="flex flex-col sm:flex-row gap-3 mb-5">
+          <input type="text" id="admin-col-input" required placeholder="Nom exact de la colonne Excel (Ex: Nom, Prénom, DDN, Cote actuelle, Cote désirée, Raison...)"
+            class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button type="submit"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-xl text-sm transition">
+            + Ajouter la colonne
+          </button>
+        </form>
+
+        <div id="admin-columns-list" class="space-y-2"></div>
+      </div>
+
+      <!-- #4 CRÉATION ET GESTION DES SAISONS -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">4. Création d'une saison</h2>
+        <p class="text-xs text-slate-500 mb-4">Créez vos saisons avec une date de début et une date de fin pour classer et archiver vos batchs automatiquement.</p>
+
+        <form onsubmit="adminAddSeason(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end mb-5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nom de la saison</label>
+            <input type="text" id="admin-season-name" required placeholder="Ex: Été 2026"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Date de début</label>
+            <input type="date" id="admin-season-start" required
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Date de fin</label>
+            <input type="date" id="admin-season-end" required
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <button type="submit"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-xl text-sm transition">
+            + Créer la saison
+          </button>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+                <th class="py-2 px-3">Saison</th>
+                <th class="py-2 px-3">Début</th>
+                <th class="py-2 px-3">Fin</th>
+                <th class="py-2 px-3">Statut</th>
+                <th class="py-2 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-seasons-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- #5 IMPORT EXCEL BATCH -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">5. Importer une nouvelle batch (Excel)</h2>
+        <p class="text-xs text-slate-500 mb-4">Le fichier Excel doit respecter les colonnes et l'ordre configurés au point #3. La DDN est convertie automatiquement en âge.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Saison</label>
+            <select id="admin-batch-season"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">-- Choisir une saison --</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nom de la batch</label>
+            <input type="text" id="admin-batch-title" placeholder="Ex: Révision Semaine 1"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Fichier Excel (.xlsx, .xls, .csv)</label>
+            <input type="file" id="admin-excel-input" accept=".xlsx,.xls,.csv"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-sm text-slate-600 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700" />
+          </div>
+          <button onclick="adminImportExcel()"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition">
+            Importer la batch
+          </button>
+        </div>
+      </div>
+
+      <!-- #6 RÉSULTATS & SUIVI -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">6. Suivi des batchs et compilation</h2>
+            <p class="text-xs text-slate-500">Cliquez sur une ligne pour voir la progression et exporter les résultats.</p>
+          </div>
+          <button onclick="adminExportExcel()"
+            class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-xs transition">
+            ↓ Exporter en Excel
+          </button>
+        </div>
+
+        <!-- Listing en lignes légères des batchs -->
+        <div class="overflow-x-auto mb-6">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+                <th class="py-2 px-3">Batch</th>
+                <th class="py-2 px-3">Saison</th>
+                <th class="py-2 px-3">Dossiers</th>
+                <th class="py-2 px-3">Statut</th>
+                <th class="py-2 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-batches-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div id="admin-batch-detail-box" class="hidden space-y-6 border-t border-slate-200 pt-6">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Avancement par membre</h3>
+            <div id="admin-progress-cards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Détail des votes par joueur</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead id="admin-results-thead"></thead>
+                <tbody id="admin-results-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== POP-UP #1 : GESTION DES MEMBRES ==================== -->
+  <div id="members-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-2xl w-full p-6 sm:p-7 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">1. Membres du comité autorisés</h3>
+          <p class="text-xs text-slate-500">Ajoutez le nom et le courriel de chaque membre.</p>
+        </div>
+        <button onclick="closeMembersModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <form onsubmit="adminAddMember(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <input type="text" id="admin-member-name" required placeholder="Prénom et Nom"
+          class="bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <input type="email" id="admin-member-email" required placeholder="Courriel du membre"
+          class="bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button type="submit"
+          class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-xl text-sm transition">
+          + Ajouter le membre
+        </button>
+      </form>
+
+      <div class="overflow-y-auto flex-1">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+              <th class="py-2 px-3">Nom</th>
+              <th class="py-2 px-3">Courriel</th>
+              <th class="py-2 px-3">Statut du compte</th>
+              <th class="py-2 px-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-members-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="pt-4 mt-4 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="closeMembersModal()"
+          class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 px-5 rounded-xl text-sm transition">
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POP-UP #2 : GESTION DES COTES ==================== -->
+  <div id="cotes-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6 sm:p-7 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">2. Gestion des cotes</h3>
+          <p class="text-xs text-slate-500">Glissez-déposez les cotes pour définir leur ordre dans le menu déroulant.</p>
+        </div>
+        <button onclick="closeCotesModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <form onsubmit="adminAddCote(event)" class="flex gap-3 mb-5">
+        <input type="text" id="admin-cote-input" required placeholder="Ex: C1, C2, B1, A..."
+          class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button type="submit"
+          class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-xl text-sm transition">
+          + Ajouter
+        </button>
+      </form>
+
+      <div id="admin-cotes-list" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+
+      <div class="pt-4 mt-4 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="closeCotesModal()"
+          class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 px-5 rounded-xl text-sm transition">
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE PROFIL UTILISATEUR (ADMIN & MEMBRE) ==================== -->
+  <div id="profile-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 sm:p-7">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+        <h3 class="text-lg font-bold text-slate-900">Modifier mon profil</h3>
+        <button onclick="closeProfileModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <form onsubmit="handleUpdateProfile(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Nom complet</label>
+          <input type="text" id="profile-name" required
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Adresse courriel</label>
+          <input type="email" id="profile-email" required
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Nouveau mot de passe (laisser vide si inchangé)</label>
+          <input type="password" id="profile-new-pass" minlength="6" placeholder="Minimum 6 caractères"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div class="pt-2 border-t border-slate-100">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Mot de passe actuel (requis pour valider)</label>
+          <input type="password" id="profile-current-pass" required placeholder="Votre mot de passe actuel"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div id="profile-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl"></div>
+        <div id="profile-success" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs p-3 rounded-xl"></div>
+
+        <div class="flex gap-3 pt-2">
+          <button type="button" onclick="closeProfileModal()"
+            class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2.5 rounded-xl text-sm transition">
+            Annuler
+          </button>
+          <button type="submit"
+            class="w-2/3 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_ADMIN_EMAIL = "alex@dekdrummond.com";
+
+    let authMode = "signin";
+    let adminProfile = { name: "Admin Master", email: DEFAULT_ADMIN_EMAIL };
+    let members = [];
+    let cotesList = [];
+    let excelColumns = [];
+    let seasons = [];
+    let batches = [];
+
+    let currentUser = null;
+    let selectedAdminBatchId = null;
+    let selectedMemberBatchId = null;
+    let currentVotes = {};
+    let currentIndex = 0;
+
+    let dragCoteIndex = null;
+    let dragColIndex = null;
+
+    let unsubSettings = null;
+    let unsubMembers = null;
+    let unsubBatches = null;
+    let unsubVotes = null;
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function emailToKey(email) {
+      return email.trim().toLowerCase().replace(/\./g, "_dot_");
+    }
+
+    // ==================== PARSING DDN & CALCUL D'ÂGE ====================
+    function parseBirthDate(val) {
+      if (val === null || val === undefined || val === "" || val === "-") return null;
+
+      if (typeof val === "number" && val > 1000 && val < 100000) {
+        const utcDays = Math.floor(val - 25569);
+        const d = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(d.getTime())) {
+          return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+        }
+      }
+
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        return { year: val.getFullYear(), month: val.getMonth() + 1, day: val.getDate() };
+      }
+
+      let str = String(val).trim();
+      if (!str || str === "-") return null;
+
+      if (/^\d{4,5}$/.test(str)) {
+        const num = parseInt(str, 10);
+        if (num > 1000 && num < 100000) {
+          return parseBirthDate(num);
+        }
+      }
+
+      str = str.split(/[T\s]+/)[0].trim();
+
+      let mISO = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+      if (mISO) {
+        return { year: parseInt(mISO[1], 10), month: parseInt(mISO[2], 10), day: parseInt(mISO[3], 10) };
+      }
+
+      let mDMY = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+      if (mDMY) {
+        let p1 = parseInt(mDMY[1], 10);
+        let p2 = parseInt(mDMY[2], 10);
+        const year = parseInt(mDMY[3], 10);
+        let day, month;
+        if (p1 > 12) { day = p1; month = p2; }
+        else if (p2 > 12) { month = p1; day = p2; }
+        else { day = p1; month = p2; }
+        return { year, month, day };
+      }
+
+      let mCompact = str.match(/^(\d{4})(\d{2})(\d{2})$/);
+      if (mCompact) {
+        const y = parseInt(mCompact[1], 10);
+        const m = parseInt(mCompact[2], 10);
+        const d = parseInt(mCompact[3], 10);
+        if (y >= 1920 && y <= 2030 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+          return { year: y, month: m, day: d };
+        }
+      }
+
+      const monthsMap = {
+        jan: 1, janv: 1, janvier: 1, january: 1,
+        feb: 2, fev: 2, févr: 2, fevr: 2, février: 2, fevrier: 2, february: 2,
+        mar: 3, mars: 3, march: 3,
+        apr: 4, avr: 4, avril: 4, april: 4,
+        may: 5, mai: 5,
+        jun: 6, juin: 6, june: 6,
+        jul: 7, juil: 7, juillet: 7, july: 7,
+        aug: 8, aou: 8, août: 8, aout: 8, august: 8,
+        sep: 9, sept: 9, septembre: 9, september: 9,
+        oct: 10, octobre: 10, october: 10,
+        nov: 11, novembre: 11, november: 11,
+        dec: 12, déc: 12, décembre: 12, decembre: 12, december: 12
+      };
+
+      const cleanedText = str.toLowerCase().replace(/,/g, " ").replace(/[-/.]+/g, " ").trim();
+      const tokens = cleanedText.split(/\s+/);
+      if (tokens.length === 3) {
+        let monthNum = null;
+        let nums = [];
+        tokens.forEach(tok => {
+          const cleanTok = tok.replace(/\.$/, "");
+          if (monthsMap[cleanTok]) monthNum = monthsMap[cleanTok];
+          else if (/^\d+$/.test(cleanTok)) nums.push(parseInt(cleanTok, 10));
+        });
+        if (monthNum && nums.length === 2) {
+          let year, day;
+          if (nums[0] > 31) { year = nums[0]; day = nums[1]; }
+          else if (nums[1] > 31) { day = nums[0]; year = nums[1]; }
+          else { day = nums[0]; year = nums[1] < 30 ? 2000 + nums[1] : 1900 + nums[1]; }
+          return { year, month: monthNum, day };
+        }
+      }
+
+      let mShort = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+      if (mShort) {
+        let p1 = parseInt(mShort[1], 10);
+        let p2 = parseInt(mShort[2], 10);
+        let y2 = parseInt(mShort[3], 10);
+        let year = y2 <= 30 ? 2000 + y2 : 1900 + y2;
+        let day = p1 > 12 ? p1 : (p2 > 12 ? p2 : p1);
+        let month = p1 > 12 ? p2 : (p2 > 12 ? p1 : p2);
+        return { year, month, day };
+      }
+
+      return null;
+    }
+
+    function calculateAgeFromDDN(val) {
+      if (val === null || val === undefined || val === "" || val === "-") return "-";
+      const strVal = String(val).trim();
+      if (/^\d{1,3}\s*ans$/i.test(strVal)) return strVal;
+      if (/^\d{1,3}$/.test(strVal)) {
+        const n = parseInt(strVal, 10);
+        if (n >= 1 && n <= 115) return `${n} ans`;
+      }
+
+      const dob = parseBirthDate(val);
+      if (!dob) return strVal;
+
+      const today = new Date();
+      let age = today.getFullYear() - dob.year;
+      const monthDiff = (today.getMonth() + 1) - dob.month;
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.day)) {
+        age--;
+      }
+      if (age < 0 || age > 120) return strVal;
+      return `${age} ans`;
+    }
+
+    function isDDNColumn(colName) {
+      return /\bddn\b|naissance|birth|dob|date.*naiss|\bâge\b|\bage\b/i.test(String(colName || ""));
+    }
+
+    // ==================== IDENTIFICATEURS DE COLONNES ====================
+    function identifyColumns(cols) {
+      const list = cols || [];
+      const firstNameCol = list.find(k => /^pr[ée]nom\b|first.*name/i.test(k.trim()));
+      const lastNameCol = list.find(k =>
+        /^nom(\s+de\s+famille)?\b|last.*name|^joueur\b|^name\b/i.test(k.trim()) &&
+        k !== firstNameCol
+      ) || list.find(k => /nom|joueur|name/i.test(k) && !/pr[ée]nom|saison|courriel|email/i.test(k));
+
+      const curCoteCol = list.find(k => /cote.*actuelle|actuelle|^cote$/i.test(k.trim()));
+      const reqCoteCol = list.find(k =>
+        /cote.*(d[ée]sir|demand|nouvelle|souhait|propos)|d[ée]sir[ée]e|demand[ée]e/i.test(k.trim()) &&
+        k !== curCoteCol
+      );
+      const reasonCol = list.find(k => /raison|justif|commentaire|note/i.test(k.trim()));
+
+      return { firstNameCol, lastNameCol, curCoteCol, reqCoteCol, reasonCol };
+    }
+
+    function getPlayerDisplayName(player, orderedCols) {
+      const { firstNameCol, lastNameCol } = identifyColumns(orderedCols);
+      const firstName = firstNameCol ? String(getPlayerFieldValue(player, firstNameCol)).trim() : "";
+      const lastName = lastNameCol ? String(getPlayerFieldValue(player, lastNameCol)).trim() : "";
+
+      if (firstName && firstName !== "-" && lastName && lastName !== "-") {
+        return `${firstName} ${lastName}`;
+      }
+      if (lastName && lastName !== "-") return lastName;
+      if (firstName && firstName !== "-") return firstName;
+      return player.name || "-";
+    }
+
+    function isSeasonExpired(season) {
+      if (!season || !season.endDate) return false;
+      const today = new Date().toISOString().split("T")[0];
+      return season.endDate < today;
+    }
+
+    function isBatchActive(batch) {
+      if (!batch || !batch.active) return false;
+      if (batch.seasonId) {
+        const s = seasons.find(item => item.id === batch.seasonId);
+        if (s && isSeasonExpired(s)) return false;
+      }
+      return true;
+    }
+
+    // ==================== PERSISTANCE FORMULAIRE LOGIN ====================
+    function loadSavedCredentials() {
+      try {
+        const savedEmail = localStorage.getItem("dek_saved_email");
+        const savedPass = localStorage.getItem("dek_saved_pass");
+        if (savedEmail) document.getElementById("login-email").value = savedEmail;
+        if (savedPass) document.getElementById("login-password").value = atob(savedPass);
+      } catch (e) {}
+    }
+
+    function saveCredentials(email, pass) {
+      try {
+        const remember = document.getElementById("login-remember")?.checked;
+        if (remember) {
+          localStorage.setItem("dek_saved_email", email);
+          localStorage.setItem("dek_saved_pass", btoa(pass));
+        } else {
+          localStorage.removeItem("dek_saved_email");
+          localStorage.removeItem("dek_saved_pass");
+        }
+      } catch (e) {}
+    }
+
+    function initApp() {
+      loadSavedCredentials();
+
+      const { onAuthStateChanged, signOut } = window.authOps;
+      const { doc, getDoc, setDoc } = window.firestoreOps;
+
+      onAuthStateChanged(window.auth, async (firebaseUser) => {
+        document.getElementById("view-loading").classList.add("hidden");
+
+        if (!firebaseUser) {
+          cleanupListeners();
+          currentUser = null;
+          loadSavedCredentials();
+          document.getElementById("header-user-info").classList.add("hidden");
+          document.getElementById("view-admin").classList.add("hidden");
+          document.getElementById("view-member").classList.add("hidden");
+          document.getElementById("view-login").classList.remove("hidden");
+          return;
+        }
+
+        const email = firebaseUser.email.toLowerCase();
+
+        try {
+          const settingsSnap = await getDoc(doc(window.db, "dekhockey", "settings"));
+          const settingsData = settingsSnap.exists() ? settingsSnap.data() : {};
+          const storedAdmin = settingsData.adminProfile || { name: "Admin Master", email: DEFAULT_ADMIN_EMAIL };
+          adminProfile = storedAdmin;
+
+          const isAdmin = (email === DEFAULT_ADMIN_EMAIL.toLowerCase()) ||
+                          (storedAdmin.email && email === storedAdmin.email.toLowerCase());
+
+          if (isAdmin) {
+            currentUser = {
+              role: "admin",
+              name: storedAdmin.name || "Admin Master",
+              email
+            };
+            showLoggedInView();
+            startFirestoreListeners();
+            return;
+          }
+
+          const membersRef = doc(window.db, "dekhockey", "members");
+          const snap = await getDoc(membersRef);
+          const list = snap.exists() ? (snap.data().list || []) : [];
+          const member = list.find(m => m.email && m.email.toLowerCase() === email);
+
+          if (!member) {
+            await signOut(window.auth);
+            showAuthError("Ce courriel n'est pas autorisé dans le comité. Contactez l'administrateur.");
+            return;
+          }
+
+          if (!member.activated) {
+            const updated = list.map(m =>
+              m.email && m.email.toLowerCase() === email ? { ...m, activated: true } : m
+            );
+            setDoc(membersRef, { list: updated }).catch(() => {});
+          }
+
+          currentUser = { role: "member", id: member.id, name: member.name, email };
+          showLoggedInView();
+          startFirestoreListeners();
+        } catch (err) {
+          console.error(err);
+          showAuthError("Erreur lors de la vérification de votre accès.");
+        }
+      });
+    }
+
+    function cleanupListeners() {
+      if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+      if (unsubMembers) { unsubMembers(); unsubMembers = null; }
+      if (unsubBatches) { unsubBatches(); unsubBatches = null; }
+      if (unsubVotes) { unsubVotes(); unsubVotes = null; }
+    }
+
+    function startFirestoreListeners() {
+      cleanupListeners();
+      const { doc, onSnapshot } = window.firestoreOps;
+
+      unsubSettings = onSnapshot(doc(window.db, "dekhockey", "settings"), (snap) => {
+        const data = snap.exists() ? snap.data() : {};
+        if (data.adminProfile) {
+          adminProfile = data.adminProfile;
+          if (currentUser?.role === "admin") {
+            currentUser.name = adminProfile.name || currentUser.name;
+            document.getElementById("header-username").textContent = currentUser.name;
+          }
+        }
+        cotesList = data.cotes || [];
+        excelColumns = data.columns || [];
+        seasons = data.seasons || [];
+
+        renderMemberCoteSelect();
+        if (currentUser?.role === "admin") {
+          renderAdminCotes();
+          renderAdminColumns();
+          renderAdminSeasons();
+          renderAdminBatches();
+          renderAdminDetails();
+        } else if (currentUser?.role === "member") {
+          setupMemberView();
+        }
+      });
+
+      unsubMembers = onSnapshot(doc(window.db, "dekhockey", "members"), (snap) => {
+        members = snap.exists() ? (snap.data().list || []) : [];
+        if (currentUser?.role === "admin") {
+          renderAdminMembers();
+          if (selectedAdminBatchId) renderAdminDetails();
+        } else if (currentUser?.role === "member") {
+          const me = members.find(m => m.id === currentUser.id);
+          if (me) {
+            currentUser.name = me.name;
+            currentUser.email = me.email;
+            document.getElementById("header-username").textContent = currentUser.name;
+          }
+        }
+      });
+
+      unsubBatches = onSnapshot(doc(window.db, "dekhockey", "batches"), (snap) => {
+        batches = snap.exists() ? (snap.data().list || []) : [];
+        if (currentUser?.role === "admin") {
+          if (!selectedAdminBatchId && batches.length > 0) selectedAdminBatchId = batches[0].id;
+          renderAdminBatches();
+          renderAdminDetails();
+        } else if (currentUser?.role === "member") {
+          setupMemberView();
+        }
+      });
+    }
+
+    if (window.db && window.auth) initApp();
+    else window.addEventListener("firebase-ready", initApp);
+
+    // ==================== AUTHENTIFICATION FIREBASE ====================
+    function switchAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("login-success").classList.add("hidden");
+
+      const tabSignin = document.getElementById("tab-signin");
+      const tabSignup = document.getElementById("tab-signup");
+      const confirmBox = document.getElementById("signup-confirm-box");
+      const confirmInput = document.getElementById("login-password-confirm");
+      const forgotBtn = document.getElementById("btn-forgot-pass");
+
+      if (mode === "signin") {
+        tabSignin.className = "py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-sm transition";
+        tabSignup.className = "py-2 text-xs font-bold rounded-lg text-slate-500 hover:text-slate-800 transition";
+        document.getElementById("auth-title").textContent = "Connexion";
+        document.getElementById("auth-subtitle").textContent = "Accès membres du comité et administration";
+        document.getElementById("auth-submit-btn").textContent = "Se connecter";
+        confirmBox.classList.add("hidden");
+        confirmInput.required = false;
+        forgotBtn.classList.remove("hidden");
+      } else {
+        tabSignup.className = "py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-sm transition";
+        tabSignin.className = "py-2 text-xs font-bold rounded-lg text-slate-500 hover:text-slate-800 transition";
+        document.getElementById("auth-title").textContent = "Activer mon accès";
+        document.getElementById("auth-subtitle").textContent = "Créez votre mot de passe pour votre première visite";
+        document.getElementById("auth-submit-btn").textContent = "Créer mon mot de passe et entrer";
+        confirmBox.classList.remove("hidden");
+        confirmInput.required = true;
+        forgotBtn.classList.add("hidden");
+      }
+    }
+
+    function showAuthError(msg) {
+      const errBox = document.getElementById("login-error");
+      errBox.textContent = msg;
+      errBox.classList.remove("hidden");
+    }
+
+    function showAuthSuccess(msg) {
+      const okBox = document.getElementById("login-success");
+      okBox.textContent = msg;
+      okBox.classList.remove("hidden");
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById("login-email").value.trim().toLowerCase();
+      const pass = document.getElementById("login-password").value;
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("login-success").classList.add("hidden");
+
+      const { signInWithEmailAndPassword, createUserWithEmailAndPassword } = window.authOps;
+
+      try {
+        if (authMode === "signin") {
+          await signInWithEmailAndPassword(window.auth, email, pass);
+          saveCredentials(email, pass);
+        } else {
+          const confirmPass = document.getElementById("login-password-confirm").value;
+          if (pass !== confirmPass) {
+            showAuthError("Les deux mots de passe ne sont pas identiques.");
+            return;
+          }
+          await createUserWithEmailAndPassword(window.auth, email, pass);
+          saveCredentials(email, pass);
+        }
+      } catch (err) {
+        const code = err.code || "";
+        if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+          showAuthError("Courriel ou mot de passe incorrect. Si c'est votre première visite, cliquez sur l'onglet « Première visite ».");
+        } else if (code === "auth/email-already-in-use") {
+          showAuthError("Ce courriel possède déjà un mot de passe. Utilisez l'onglet « Connexion » ou cliquez sur « Mot de passe oublié ? ».");
+        } else if (code === "auth/weak-password") {
+          showAuthError("Le mot de passe doit contenir au moins 6 caractères.");
+        } else {
+          showAuthError("Erreur d'authentification : " + err.message);
+        }
+      }
+    }
+
+    async function handleForgotPassword() {
+      const email = document.getElementById("login-email").value.trim().toLowerCase();
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("login-success").classList.add("hidden");
+
+      if (!email) {
+        showAuthError("Entrez d'abord votre adresse courriel ci-dessus, puis cliquez sur « Mot de passe oublié ? ».");
+        return;
+      }
+
+      try {
+        await window.authOps.sendPasswordResetEmail(window.auth, email);
+        showAuthSuccess(`Un courriel de réinitialisation a été envoyé à ${email} (vérifiez vos indésirables au besoin).`);
+      } catch (err) {
+        showAuthError("Impossible d'envoyer le courriel : vérifiez que l'adresse est valide et déjà activée.");
+      }
+    }
+
+    function showLoggedInView() {
+      document.getElementById("view-login").classList.add("hidden");
+      document.getElementById("header-user-info").classList.remove("hidden");
+      document.getElementById("header-username").textContent = currentUser.name;
+
+      if (currentUser.role === "admin") {
+        document.getElementById("view-admin").classList.remove("hidden");
+        document.getElementById("view-member").classList.add("hidden");
+        renderAdminMembers();
+        renderAdminCotes();
+        renderAdminColumns();
+        renderAdminSeasons();
+        renderAdminBatches();
+        renderAdminDetails();
+      } else {
+        document.getElementById("view-member").classList.remove("hidden");
+        document.getElementById("view-admin").classList.add("hidden");
+        renderMemberCoteSelect();
+        setupMemberView();
+      }
+    }
+
+    async function logout() {
+      await window.authOps.signOut(window.auth);
+    }
+
+    // ==================== MODALES POP-UP (#1 MEMBRES & #2 COTES) ====================
+    function openMembersModal() {
+      renderAdminMembers();
+      document.getElementById("members-modal").classList.remove("hidden");
+    }
+
+    function closeMembersModal() {
+      document.getElementById("members-modal").classList.add("hidden");
+    }
+
+    function openCotesModal() {
+      renderAdminCotes();
+      document.getElementById("cotes-modal").classList.remove("hidden");
+    }
+
+    function closeCotesModal() {
+      document.getElementById("cotes-modal").classList.add("hidden");
+    }
+
+    // ==================== GESTION DU PROFIL (ADMIN & MEMBRE) ====================
+    function openProfileModal() {
+      if (!currentUser) return;
+      document.getElementById("profile-name").value = currentUser.name || "";
+      document.getElementById("profile-email").value = currentUser.email || "";
+      document.getElementById("profile-new-pass").value = "";
+      document.getElementById("profile-current-pass").value = "";
+      document.getElementById("profile-error").classList.add("hidden");
+      document.getElementById("profile-success").classList.add("hidden");
+      document.getElementById("profile-modal").classList.remove("hidden");
+    }
+
+    function closeProfileModal() {
+      document.getElementById("profile-modal").classList.add("hidden");
+    }
+
+    async function handleUpdateProfile(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("profile-error");
+      const okBox = document.getElementById("profile-success");
+      errBox.classList.add("hidden");
+      okBox.classList.add("hidden");
+
+      const newName = document.getElementById("profile-name").value.trim();
+      const newEmail = document.getElementById("profile-email").value.trim().toLowerCase();
+      const newPass = document.getElementById("profile-new-pass").value;
+      const currentPass = document.getElementById("profile-current-pass").value;
+
+      if (!newName || !newEmail || !currentPass) return;
+
+      const user = window.auth.currentUser;
+      if (!user) return;
+
+      const { EmailAuthProvider, reauthenticateWithCredential, updateEmail, updatePassword } = window.authOps;
+      const { doc, setDoc, getDoc } = window.firestoreOps;
+
+      try {
+        const credential = EmailAuthProvider.credential(user.email, currentPass);
+        await reauthenticateWithCredential(user, credential);
+
+        if (newEmail !== user.email.toLowerCase()) {
+          await updateEmail(user, newEmail);
+        }
+
+        if (newPass) {
+          await updatePassword(user, newPass);
+        }
+
+        if (currentUser.role === "admin") {
+          const updatedProfile = { name: newName, email: newEmail };
+          await setDoc(doc(window.db, "dekhockey", "settings"), { adminProfile: updatedProfile }, { merge: true });
+          adminProfile = updatedProfile;
+        } else {
+          const membersRef = doc(window.db, "dekhockey", "members");
+          const snap = await getDoc(membersRef);
+          const list = snap.exists() ? (snap.data().list || []) : [];
+          const updatedMembers = list.map(m =>
+            m.id === currentUser.id ? { ...m, name: newName, email: newEmail } : m
+          );
+          await setDoc(membersRef, { list: updatedMembers });
+        }
+
+        currentUser.name = newName;
+        currentUser.email = newEmail;
+        document.getElementById("header-username").textContent = newName;
+
+        saveCredentials(newEmail, newPass || currentPass);
+
+        document.getElementById("profile-current-pass").value = "";
+        document.getElementById("profile-new-pass").value = "";
+
+        closeProfileModal();
+      } catch (err) {
+        const code = err.code || "";
+        if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+          errBox.textContent = "Le mot de passe actuel est incorrect.";
+        } else if (code === "auth/email-already-in-use") {
+          errBox.textContent = "Cette adresse courriel est déjà utilisée par un autre compte.";
+        } else if (code === "auth/operation-not-allowed") {
+          errBox.textContent = "Modification d'e-mail directe désactivée dans Firebase Auth (activez la modification sans vérification ou gardez le courriel actuel).";
+        } else {
+          errBox.textContent = "Erreur lors de la mise à jour : " + err.message;
+        }
+        errBox.classList.remove("hidden");
+      }
+    }
+
+    // ==================== ADMIN #1 : MEMBRES ====================
+    async function adminAddMember(e) {
+      e.preventDefault();
+      const name = document.getElementById("admin-member-name").value.trim();
+      const email = document.getElementById("admin-member-email").value.trim().toLowerCase();
+      if (!name || !email) return;
+
+      if (members.some(m => m.email && m.email.toLowerCase() === email)) {
+        alert("Ce courriel est déjà inscrit.");
+        return;
+      }
+
+      const { doc, setDoc } = window.firestoreOps;
+      const updated = [...members, { id: Date.now().toString(), name, email }];
+      await setDoc(doc(window.db, "dekhockey", "members"), { list: updated });
+
+      document.getElementById("admin-member-name").value = "";
+      document.getElementById("admin-member-email").value = "";
+    }
+
+    async function adminRemoveMember(id) {
+      if (!confirm("Retirer ce membre de la liste autorisée ?")) return;
+      const { doc, setDoc } = window.firestoreOps;
+      const updated = members.filter(m => m.id !== id);
+      await setDoc(doc(window.db, "dekhockey", "members"), { list: updated });
+    }
+
+    function renderAdminMembers() {
+      const summary = document.getElementById("admin-members-summary");
+      if (summary) {
+        summary.textContent = `${members.length} membre${members.length > 1 ? "s" : ""} autorisé${members.length > 1 ? "s" : ""}`;
+      }
+
+      const tbody = document.getElementById("admin-members-tbody");
+      if (!tbody) return;
+      if (!members.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Aucun membre enregistré.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = members.map(m => `
+        <tr>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(m.name)}</td>
+          <td class="py-2.5 px-3 text-slate-600">${escapeHtml(m.email || "-")}</td>
+          <td class="py-2.5 px-3">
+            <span class="bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">Autorisé</span>
+          </td>
+          <td class="py-2.5 px-3 text-right">
+            <button onclick="adminRemoveMember('${escapeHtml(m.id)}')" class="text-xs text-red-600 hover:underline font-medium">Supprimer</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    // ==================== ADMIN #2 : GESTION DES COTES (DRAG & DROP) ====================
+    async function saveCotes(newList) {
+      const { doc, setDoc } = window.firestoreOps;
+      await setDoc(doc(window.db, "dekhockey", "settings"), { cotes: newList }, { merge: true });
+    }
+
+    async function adminAddCote(e) {
+      e.preventDefault();
+      const input = document.getElementById("admin-cote-input");
+      const val = input.value.trim();
+      if (!val) return;
+      if (cotesList.some(c => c.toLowerCase() === val.toLowerCase())) {
+        alert("Cette cote existe déjà.");
+        return;
+      }
+      await saveCotes([...cotesList, val]);
+      input.value = "";
+    }
+
+    async function adminDeleteCote(idx) {
+      const updated = cotesList.filter((_, i) => i !== idx);
+      await saveCotes(updated);
+    }
+
+    function onCoteDragStart(e, idx) {
+      dragCoteIndex = idx;
+      e.dataTransfer.effectAllowed = "move";
+      e.currentTarget.classList.add("opacity-50");
+    }
+
+    function onCoteDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    }
+
+    async function onCoteDrop(e, targetIdx) {
+      e.preventDefault();
+      if (dragCoteIndex === null || dragCoteIndex === targetIdx) return;
+      const updated = [...cotesList];
+      const [moved] = updated.splice(dragCoteIndex, 1);
+      updated.splice(targetIdx, 0, moved);
+      dragCoteIndex = null;
+      await saveCotes(updated);
+    }
+
+    function renderAdminCotes() {
+      const summary = document.getElementById("admin-cotes-summary");
+      if (summary) {
+        summary.textContent = cotesList.length
+          ? `${cotesList.length} cote${cotesList.length > 1 ? "s" : ""} (${cotesList.join(", ")})`
+          : "Aucune cote configurée";
+      }
+
+      const container = document.getElementById("admin-cotes-list");
+      if (!container) return;
+      if (!cotesList.length) {
+        container.innerHTML = `<p class="text-sm text-slate-400">Aucune cote configurée.</p>`;
+        return;
+      }
+      container.innerHTML = cotesList.map((cote, idx) => `
+        <div draggable="true"
+          ondragstart="onCoteDragStart(event, ${idx})"
+          ondragover="onCoteDragOver(event)"
+          ondrop="onCoteDrop(event, ${idx})"
+          ondragend="this.classList.remove('opacity-50')"
+          class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 cursor-move hover:border-blue-400 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-slate-400 select-none font-bold">☰</span>
+            <span class="text-xs font-bold text-slate-400 w-5">${idx + 1}.</span>
+            <span class="font-bold text-slate-800 text-sm">${escapeHtml(cote)}</span>
+          </div>
+          <button type="button" onclick="adminDeleteCote(${idx})" class="text-xs text-red-600 hover:underline font-medium">
+            Supprimer
+          </button>
+        </div>
+      `).join("");
+    }
+
+    // ==================== ADMIN #3 : COLONNES EXCEL (DRAG & DROP) ====================
+    async function saveColumns(newList) {
+      const { doc, setDoc } = window.firestoreOps;
+      await setDoc(doc(window.db, "dekhockey", "settings"), { columns: newList }, { merge: true });
+    }
+
+    async function adminAddColumn(e) {
+      e.preventDefault();
+      const input = document.getElementById("admin-col-input");
+      const val = input.value.trim();
+      if (!val) return;
+      if (excelColumns.some(c => c.toLowerCase() === val.toLowerCase())) {
+        alert("Cette colonne existe déjà.");
+        return;
+      }
+      await saveColumns([...excelColumns, val]);
+      input.value = "";
+    }
+
+    async function adminDeleteColumn(idx) {
+      const updated = excelColumns.filter((_, i) => i !== idx);
+      await saveColumns(updated);
+    }
+
+    function onColDragStart(e, idx) {
+      dragColIndex = idx;
+      e.dataTransfer.effectAllowed = "move";
+      e.currentTarget.classList.add("opacity-50");
+    }
+
+    function onColDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    }
+
+    async function onColDrop(e, targetIdx) {
+      e.preventDefault();
+      if (dragColIndex === null || dragColIndex === targetIdx) return;
+      const updated = [...excelColumns];
+      const [moved] = updated.splice(dragColIndex, 1);
+      updated.splice(targetIdx, 0, moved);
+      dragColIndex = null;
+      await saveColumns(updated);
+    }
+
+    function renderAdminColumns() {
+      const container = document.getElementById("admin-columns-list");
+      if (!excelColumns.length) {
+        container.innerHTML = `<p class="text-sm text-slate-400">Aucune colonne configurée. Ajoutez vos colonnes dans l'ordre exact de votre fichier Excel.</p>`;
+        return;
+      }
+      container.innerHTML = excelColumns.map((col, idx) => `
+        <div draggable="true"
+          ondragstart="onColDragStart(event, ${idx})"
+          ondragover="onColDragOver(event)"
+          ondrop="onColDrop(event, ${idx})"
+          ondragend="this.classList.remove('opacity-50')"
+          class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 cursor-move hover:border-blue-400 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-slate-400 select-none font-bold">☰</span>
+            <span class="text-xs font-bold text-slate-400 w-5">${idx + 1}.</span>
+            <span class="font-bold text-slate-800 text-sm">${escapeHtml(col)}</span>
+          </div>
+          <button type="button" onclick="adminDeleteColumn(${idx})" class="text-xs text-red-600 hover:underline font-medium">
+            Supprimer
+          </button>
+        </div>
+      `).join("");
+    }
+
+    // ==================== ADMIN #4 : SAISONS ====================
+    async function saveSeasons(newList) {
+      const { doc, setDoc } = window.firestoreOps;
+      await setDoc(doc(window.db, "dekhockey", "settings"), { seasons: newList }, { merge: true });
+    }
+
+    async function adminAddSeason(e) {
+      e.preventDefault();
+      const name = document.getElementById("admin-season-name").value.trim();
+      const startDate = document.getElementById("admin-season-start").value;
+      const endDate = document.getElementById("admin-season-end").value;
+      if (!name || !startDate || !endDate) return;
+
+      if (endDate < startDate) {
+        alert("La date de fin doit être postérieure à la date de début.");
+        return;
+      }
+
+      const newSeason = {
+        id: "season_" + Date.now(),
+        name,
+        startDate,
+        endDate
+      };
+
+      await saveSeasons([newSeason, ...seasons]);
+      document.getElementById("admin-season-name").value = "";
+      document.getElementById("admin-season-start").value = "";
+      document.getElementById("admin-season-end").value = "";
+    }
+
+    async function adminDeleteSeason(id) {
+      if (!confirm("Supprimer cette saison ?")) return;
+      await saveSeasons(seasons.filter(s => s.id !== id));
+    }
+
+    function renderAdminSeasons() {
+      const tbody = document.getElementById("admin-seasons-tbody");
+      const select = document.getElementById("admin-batch-season");
+
+      if (!seasons.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Aucune saison créée.</td></tr>`;
+        select.innerHTML = `<option value="">-- Créer une saison au point #4 --</option>`;
+        return;
+      }
+
+      tbody.innerHTML = seasons.map(s => {
+        const expired = isSeasonExpired(s);
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(s.name)}</td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(s.startDate)}</td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(s.endDate)}</td>
+            <td class="py-2.5 px-3">
+              ${expired
+                ? `<span class="bg-slate-200 text-slate-600 text-xs font-semibold px-2.5 py-0.5 rounded-full">Archivée (terminée)</span>`
+                : `<span class="bg-emerald-100 text-emerald-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">En cours</span>`
+              }
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="adminDeleteSeason('${escapeHtml(s.id)}')" class="text-xs text-red-600 hover:underline font-medium">Supprimer</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      const currentSelected = select.value;
+      select.innerHTML = `<option value="">-- Sélectionner une saison --</option>` +
+        seasons.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${s.startDate} au ${s.endDate})</option>`).join("");
+      if (currentSelected) select.value = currentSelected;
+    }
+
+    // ==================== ADMIN #5 : IMPORT EXCEL ====================
+    function adminImportExcel() {
+      const seasonId = document.getElementById("admin-batch-season").value;
+      const title = document.getElementById("admin-batch-title").value.trim() || `Batch ${new Date().toLocaleDateString("fr-CA")}`;
+      const file = document.getElementById("admin-excel-input").files[0];
+
+      if (!seasonId) {
+        alert("Veuillez sélectionner une saison avant d'importer.");
+        return;
+      }
+      if (!excelColumns.length) {
+        alert("Veuillez d'abord configurer vos colonnes au point #3.");
+        return;
+      }
+      if (!file) {
+        alert("Sélectionnez un fichier Excel.");
+        return;
+      }
+
+      const seasonObj = seasons.find(s => s.id === seasonId);
+
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        const wb = XLSX.read(evt.target.result, { type: "binary" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+
+        const rawMatrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true });
+        if (!rawMatrix.length || rawMatrix.length < 2) {
+          alert("Le fichier Excel est vide ou ne contient aucune ligne de données.");
+          return;
+        }
+
+        const fileHeaders = rawMatrix[0].map(h => String(h).trim());
+        const expectedHeaders = excelColumns.map(c => c.trim());
+
+        const headersMatch =
+          fileHeaders.length === expectedHeaders.length &&
+          expectedHeaders.every((col, idx) => fileHeaders[idx].toLowerCase() === col.toLowerCase());
+
+        if (!headersMatch) {
+          alert(
+            "Les colonnes du fichier Excel ne correspondent pas exactement à la configuration du point #3.\n\n" +
+            "Attendu (dans cet ordre) :\n" + expectedHeaders.join(" | ") + "\n\n" +
+            "Trouvé dans le fichier :\n" + fileHeaders.join(" | ")
+          );
+          return;
+        }
+
+        const dataRows = rawMatrix.slice(1).filter(row =>
+          row.some(cell => cell !== "" && cell !== null && cell !== undefined)
+        );
+
+        const { firstNameCol, lastNameCol, curCoteCol, reqCoteCol, reasonCol } = identifyColumns(excelColumns);
+
+        const players = dataRows.map((rowArr, i) => {
+          const orderedFields = {};
+          excelColumns.forEach((expectedCol, idx) => {
+            let cellVal = rowArr[idx];
+            if (cellVal === undefined || cellVal === null || cellVal === "") {
+              cellVal = "-";
+            } else if (isDDNColumn(expectedCol)) {
+              cellVal = calculateAgeFromDDN(cellVal);
+            } else if (cellVal instanceof Date && !isNaN(cellVal.getTime())) {
+              cellVal = calculateAgeFromDDN(cellVal);
+            } else {
+              cellVal = String(cellVal).trim();
+            }
+            orderedFields[expectedCol] = cellVal;
+          });
+
+          const fName = firstNameCol ? String(orderedFields[firstNameCol] || "").trim() : "";
+          const lName = lastNameCol ? String(orderedFields[lastNameCol] || "").trim() : "";
+          const fullName = (fName && fName !== "-" && lName && lName !== "-")
+            ? `${fName} ${lName}`
+            : (lName && lName !== "-" ? lName : (fName && fName !== "-" ? fName : `Joueur ${i + 1}`));
+
+          return {
+            index: i,
+            name: fullName,
+            currentRating: curCoteCol ? orderedFields[curCoteCol] : "-",
+            requestedRating: reqCoteCol ? orderedFields[reqCoteCol] : "-",
+            reason: reasonCol ? orderedFields[reasonCol] : "",
+            columnOrder: [...excelColumns],
+            rawFields: orderedFields
+          };
+        });
+
+        const newBatch = {
+          id: "batch_" + Date.now(),
+          name: title,
+          seasonId: seasonId,
+          seasonName: seasonObj ? seasonObj.name : "",
+          columnOrder: [...excelColumns],
+          active: true,
+          players
+        };
+
+        const { doc, setDoc } = window.firestoreOps;
+        await setDoc(doc(window.db, "dekhockey", "batches"), { list: [...batches, newBatch] });
+        await setDoc(doc(window.db, "dekhockey", newBatch.id), { votes: {}, adminDecisions: {} });
+
+        selectedAdminBatchId = newBatch.id;
+        document.getElementById("admin-batch-title").value = "";
+        document.getElementById("admin-excel-input").value = "";
+        alert(`Batch "${title}" créée dans la saison "${seasonObj?.name || ""}" (${players.length} dossiers) !`);
+      };
+      reader.readAsBinaryString(file);
+    }
+
+    // ==================== ADMIN #6 : SUIVI & COMPILATION ====================
+    async function adminToggleBatch(id) {
+      const { doc, setDoc } = window.firestoreOps;
+      const updated = batches.map(b => b.id === id ? { ...b, active: !b.active } : b);
+      await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
+    }
+
+    async function adminDeleteBatch(id) {
+      if (!confirm("Supprimer cette batch et ses votes ?")) return;
+      const { doc, setDoc, deleteDoc } = window.firestoreOps;
+      const updated = batches.filter(b => b.id !== id);
+      await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
+      await deleteDoc(doc(window.db, "dekhockey", id));
+      if (selectedAdminBatchId === id) selectedAdminBatchId = updated[0]?.id || null;
+    }
+
+    function adminSelectBatch(id) {
+      selectedAdminBatchId = id;
+      renderAdminBatches();
+      renderAdminDetails();
+    }
+
+    async function adminSetPlayerDecision(playerIdx, decision) {
+      if (!selectedAdminBatchId) return;
+      const { doc, updateDoc } = window.firestoreOps;
+      const batchRef = doc(window.db, "dekhockey", selectedAdminBatchId);
+      const currentAdminDec = (window.currentAdminDecisions || {})[playerIdx];
+      const nextDec = currentAdminDec === decision ? null : decision;
+      await updateDoc(batchRef, {
+        [`adminDecisions.${playerIdx}`]: nextDec
+      });
+    }
+
+    function renderAdminBatches() {
+      const tbody = document.getElementById("admin-batches-tbody");
+      if (!tbody) return;
+      if (!batches.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Aucune batch importée.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = batches.map(b => {
+        const isSelected = b.id === selectedAdminBatchId;
+        const activeNow = isBatchActive(b);
+        return `
+          <tr onclick="adminSelectBatch('${escapeHtml(b.id)}')"
+            class="cursor-pointer transition ${isSelected ? "bg-blue-50/70" : "hover:bg-slate-50"}">
+            <td class="py-2.5 px-3 font-bold text-slate-900">
+              ${isSelected ? `<span class="text-blue-600 mr-1.5">▶</span>` : ""}${escapeHtml(b.name)}
+            </td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(b.seasonName || "-")}</td>
+            <td class="py-2.5 px-3 text-slate-600">${b.players.length} dossier${b.players.length > 1 ? "s" : ""}</td>
+            <td class="py-2.5 px-3">
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${activeNow ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}">
+                ${activeNow ? "Active" : "Fermée"}
+              </span>
+            </td>
+            <td class="py-2.5 px-3 text-right space-x-3 text-xs font-semibold" onclick="event.stopPropagation()">
+              <button onclick="adminToggleBatch('${escapeHtml(b.id)}')" class="text-blue-600 hover:underline">${b.active ? "Désactiver" : "Activer"}</button>
+              <button onclick="adminDeleteBatch('${escapeHtml(b.id)}')" class="text-red-600 hover:underline">Supprimer</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function getMemberVotesObj(allVotes, email) {
+      if (!email) return {};
+      const safeKey = emailToKey(email);
+      const legacyKey = email.toLowerCase();
+      return allVotes[safeKey] || allVotes[legacyKey] || {};
+    }
+
+    function getBatchOrderedColumns(batch) {
+      if (excelColumns && excelColumns.length > 0) {
+        return excelColumns;
+      }
+      if (batch && batch.columnOrder && batch.columnOrder.length > 0) {
+        return batch.columnOrder;
+      }
+      if (batch && batch.players && batch.players.length > 0 && batch.players[0].rawFields) {
+        return Object.keys(batch.players[0].rawFields);
+      }
+      return ["Nom", "Prénom", "Cote actuelle", "Cote désirée", "Raison"];
+    }
+
+    function getPlayerFieldValue(player, colName) {
+      if (!player || !player.rawFields) return "-";
+      let rawVal = "-";
+      if (player.rawFields[colName] !== undefined && player.rawFields[colName] !== null && player.rawFields[colName] !== "") {
+        rawVal = player.rawFields[colName];
+      } else {
+        const matchKey = Object.keys(player.rawFields).find(k => k.trim().toLowerCase() === colName.trim().toLowerCase());
+        if (matchKey && player.rawFields[matchKey] !== undefined && player.rawFields[matchKey] !== null && player.rawFields[matchKey] !== "") {
+          rawVal = player.rawFields[matchKey];
+        }
+      }
+      if (isDDNColumn(colName)) {
+        return calculateAgeFromDDN(rawVal);
+      }
+      return rawVal;
+    }
+
+    function renderAdminDetails() {
+      const box = document.getElementById("admin-batch-detail-box");
+      const batch = batches.find(b => b.id === selectedAdminBatchId);
+      if (!batch) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+
+      const orderedCols = getBatchOrderedColumns(batch);
+      const { firstNameCol, lastNameCol, curCoteCol, reqCoteCol } = identifyColumns(orderedCols);
+      const sexCol = orderedCols.find(k => /^sexe\b|^sex\b|^genre\b/i.test(k.trim()));
+      const posCol = orderedCols.find(k => /^pos(ition)?\b/i.test(k.trim()));
+      const ddnCol = orderedCols.find(k => isDDNColumn(k));
+
+      const displaySpec = [
+        { label: "Nom", col: lastNameCol, fallback: p => p.name },
+        { label: "Prénom", col: firstNameCol },
+        { label: "Sexe", col: sexCol },
+        { label: "Pos", col: posCol },
+        { label: "Âge", col: ddnCol },
+        { label: "Cote actuelle", col: curCoteCol, fallback: p => p.currentRating },
+        { label: "Cote désirée", col: reqCoteCol, fallback: p => p.requestedRating }
+      ];
+
+      document.getElementById("admin-results-thead").innerHTML = `
+        <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+          ${displaySpec.map(s => `<th class="py-2 px-3 whitespace-nowrap">${escapeHtml(s.label)}</th>`).join("")}
+        </tr>
+      `;
+
+      const { doc, onSnapshot } = window.firestoreOps;
+      if (unsubVotes) unsubVotes();
+      unsubVotes = onSnapshot(doc(window.db, "dekhockey", batch.id), (snap) => {
+        const snapData = snap.exists() ? snap.data() : {};
+        currentVotes = snapData.votes || {};
+        const adminDecisions = snapData.adminDecisions || {};
+        window.currentAdminDecisions = adminDecisions;
+
+        document.getElementById("admin-progress-cards").innerHTML = members.map(m => {
+          const mv = getMemberVotesObj(currentVotes, m.email);
+          const count = Object.keys(mv).length;
+          const total = batch.players.length;
+          const done = count >= total && total > 0;
+          return `
+            <div class="border ${done ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-slate-50"} rounded-xl p-3">
+              <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(m.name)}</div>
+              <div class="text-xs mt-1 ${done ? "text-emerald-700 font-bold" : "text-slate-500"}">${count} / ${total}</div>
+            </div>
+          `;
+        }).join("");
+
+        document.getElementById("admin-results-tbody").innerHTML = batch.players.map((p, idx) => {
+          let app = 0, ref = 0, abs = 0;
+          const coteCounts = {};
+          const memberDetails = [];
+
+          members.forEach(m => {
+            const mv = getMemberVotesObj(currentVotes, m.email);
+            const v = mv[idx];
+            if (!v) return;
+            if (v.decision === "Approuvé") app++;
+            else if (v.decision === "Refusé") ref++;
+            else if (v.decision === "Abstention") abs++;
+
+            if (v.proposedCote) {
+              coteCounts[v.proposedCote] = (coteCounts[v.proposedCote] || 0) + 1;
+            }
+            const badgeColor = v.decision === "Approuvé"
+              ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+              : (v.decision === "Refusé" ? "text-red-700 bg-red-50 border-red-200" : "text-slate-600 bg-slate-100 border-slate-200");
+            const cotePart = v.proposedCote ? ` → <strong>${escapeHtml(v.proposedCote)}</strong>` : "";
+            const notePart = v.note ? ` <span class="italic text-slate-500">(${escapeHtml(v.note)})</span>` : "";
+            memberDetails.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] ${badgeColor}">${escapeHtml(m.name)} : ${escapeHtml(v.decision)}${cotePart}${notePart}</span>`);
+          });
+
+          const knownKeys = new Set(members.flatMap(m => m.email ? [emailToKey(m.email), m.email.toLowerCase()] : []));
+          Object.entries(currentVotes).forEach(([k, uv]) => {
+            if (knownKeys.has(k)) return;
+            const v = uv[idx];
+            if (!v) return;
+            if (v.decision === "Approuvé") app++;
+            else if (v.decision === "Refusé") ref++;
+            else if (v.decision === "Abstention") abs++;
+            if (v.proposedCote) {
+              coteCounts[v.proposedCote] = (coteCounts[v.proposedCote] || 0) + 1;
+            }
+          });
+
+          let statut = `<span class="text-xs font-semibold text-slate-400">En cours</span>`;
+          if (app > ref) statut = `<span class="text-xs font-bold text-emerald-600">Approuvé</span>`;
+          else if (ref > app) statut = `<span class="text-xs font-bold text-red-600">Refusé</span>`;
+          else if (app > 0 && app === ref) statut = `<span class="text-xs font-bold text-amber-600">Égalité</span>`;
+
+          const cotesSummary = Object.entries(coteCounts)
+            .map(([c, n]) => `${escapeHtml(c)} (${n})`)
+            .join(", ");
+
+          const finalDecision = adminDecisions[idx];
+          const isApprovedBlock = finalDecision === "Approuvé";
+          const isRefusedBlock = finalDecision === "Refusé";
+
+          const row1Bg = isApprovedBlock
+            ? "bg-emerald-50 border-t-2 border-emerald-400"
+            : (isRefusedBlock ? "bg-red-50 border-t-2 border-red-400" : "bg-white border-t border-slate-200");
+          const row2Bg = isApprovedBlock
+            ? "bg-emerald-50/80"
+            : (isRefusedBlock ? "bg-red-50/80" : "bg-slate-50/80");
+          const row3Bg = isApprovedBlock
+            ? "bg-emerald-100/70 border-b-2 border-emerald-400"
+            : (isRefusedBlock ? "bg-red-100/70 border-b-2 border-red-400" : "bg-slate-50 border-b border-slate-200");
+
+          const colsCells = displaySpec.map((spec, colIdx) => {
+            let val = spec.col ? getPlayerFieldValue(p, spec.col) : (spec.fallback ? spec.fallback(p) : "-");
+            if (colIdx === 0) {
+              return `<td class="pt-3 pb-1.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(val)}</td>`;
+            }
+            if (spec.label === "Cote désirée") {
+              return `<td class="pt-3 pb-1.5 px-3 font-bold text-blue-600 whitespace-nowrap">${escapeHtml(val)}</td>`;
+            }
+            return `<td class="pt-3 pb-1.5 px-3 text-slate-700 whitespace-nowrap">${escapeHtml(val)}</td>`;
+          }).join("");
+
+          const btnApproveClass = isApprovedBlock
+            ? "bg-emerald-600 text-white border border-emerald-600 shadow-sm"
+            : "bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600";
+
+          const btnRefuseClass = isRefusedBlock
+            ? "bg-red-600 text-white border border-red-600 shadow-sm"
+            : "bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 hover:border-red-600";
+
+          return `
+            <tr class="${row1Bg} transition-colors">
+              ${colsCells}
+            </tr>
+            <tr class="${row2Bg} transition-colors">
+              <td colspan="${displaySpec.length}" class="pt-1.5 pb-2 px-3">
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                  <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Résultat :</span>
+                  <span>Statut : ${statut}</span>
+                  <span class="font-bold text-emerald-600">Approuvé : ${app}</span>
+                  <span class="font-bold text-red-600">Refusé : ${ref}</span>
+                  <span class="font-bold text-slate-500">Abstention : ${abs}</span>
+                  ${cotesSummary ? `<span class="text-slate-700">Cotes proposées : <strong class="text-blue-700">${cotesSummary}</strong></span>` : ""}
+                </div>
+                ${memberDetails.length ? `<div class="flex flex-wrap gap-1.5 mt-2">${memberDetails.join("")}</div>` : ""}
+              </td>
+            </tr>
+            <tr class="${row3Bg} transition-colors">
+              <td colspan="${displaySpec.length}" class="pt-1.5 pb-3 px-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Décision finale administrateur :
+                    ${finalDecision ? `<strong class="${isApprovedBlock ? "text-emerald-700" : "text-red-700"} ml-1">${escapeHtml(finalDecision)}</strong>` : `<span class="font-normal italic text-slate-400 ml-1">En attente</span>`}
+                  </span>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="adminSetPlayerDecision(${idx}, 'Refusé')"
+                      class="${btnRefuseClass} font-bold px-3.5 py-1.5 rounded-xl text-xs transition flex items-center gap-1.5">
+                      ✕ Refusé
+                    </button>
+                    <button type="button" onclick="adminSetPlayerDecision(${idx}, 'Approuvé')"
+                      class="${btnApproveClass} font-bold px-3.5 py-1.5 rounded-xl text-xs transition flex items-center gap-1.5">
+                      ✓ Approuvé
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      });
+    }
+
+    function adminExportExcel() {
+      const batch = batches.find(b => b.id === selectedAdminBatchId);
+      if (!batch) return;
+
+      const orderedCols = getBatchOrderedColumns(batch);
+      const { reasonCol } = identifyColumns(orderedCols);
+      const adminDecisions = window.currentAdminDecisions || {};
+
+      // Construire l'ordre exact des colonnes de l'export :
+      // Toutes les colonnes configurées, en insérant "Décision finale Admin" JUSTE AVANT la colonne Raison
+      const headers = [];
+      let decisionInserted = false;
+
+      orderedCols.forEach(col => {
+        if (reasonCol && col === reasonCol && !decisionInserted) {
+          headers.push("Décision finale Admin");
+          decisionInserted = true;
+        }
+        headers.push(isDDNColumn(col) ? "Âge" : col);
+      });
+
+      if (!decisionInserted) {
+        headers.push("Décision finale Admin");
+      }
+
+      members.forEach(m => headers.push(m.name));
+      headers.push("Total Approuvé", "Total Refusé", "Total Abstention");
+
+      const aoa = [headers];
+      const rowDecisions = [];
+
+      batch.players.forEach((p, idx) => {
+        let app = 0, ref = 0, abs = 0;
+        const finalDec = adminDecisions[idx] || "";
+        rowDecisions.push(finalDec);
+
+        const rowArr = [];
+        let decAdded = false;
+
+        orderedCols.forEach(col => {
+          if (reasonCol && col === reasonCol && !decAdded) {
+            rowArr.push(finalDec || "En attente");
+            decAdded = true;
+          }
+          rowArr.push(getPlayerFieldValue(p, col));
+        });
+
+        if (!decAdded) {
+          rowArr.push(finalDec || "En attente");
+        }
+
+        members.forEach(m => {
+          const mv = getMemberVotesObj(currentVotes, m.email);
+          const v = mv[idx];
+          if (v?.decision === "Approuvé") app++;
+          if (v?.decision === "Refusé") ref++;
+          if (v?.decision === "Abstention") abs++;
+          const coteTxt = v?.proposedCote ? ` [Cote: ${v.proposedCote}]` : "";
+          const noteTxt = v?.note ? ` (${v.note})` : "";
+          rowArr.push(v ? `${v.decision}${coteTxt}${noteTxt}` : "Non voté");
+        });
+
+        rowArr.push(app, ref, abs);
+        aoa.push(rowArr);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+      // Styles Excel (En-têtes + Lignes rouges ou vertes selon Décision finale Admin)
+      const headerStyle = {
+        font: { bold: true, color: { rgb: "FFFFFF" }, sz: 11 },
+        fill: { fgColor: { rgb: "1E293B" } },
+        alignment: { vertical: "center", horizontal: "left" },
+        border: {
+          top: { style: "thin", color: { rgb: "CBD5E1" } },
+          bottom: { style: "thin", color: { rgb: "CBD5E1" } },
+          left: { style: "thin", color: { rgb: "CBD5E1" } },
+          right: { style: "thin", color: { rgb: "CBD5E1" } }
+        }
+      };
+
+      const baseBorder = {
+        top: { style: "thin", color: { rgb: "E2E8F0" } },
+        bottom: { style: "thin", color: { rgb: "E2E8F0" } },
+        left: { style: "thin", color: { rgb: "E2E8F0" } },
+        right: { style: "thin", color: { rgb: "E2E8F0" } }
+      };
+
+      const approvedStyle = {
+        fill: { fgColor: { rgb: "DCFCE7" } },
+        font: { color: { rgb: "14532D" }, sz: 10 },
+        alignment: { vertical: "center", wrapText: true },
+        border: baseBorder
+      };
+
+      const refusedStyle = {
+        fill: { fgColor: { rgb: "FEE2E2" } },
+        font: { color: { rgb: "7F1D1D" }, sz: 10 },
+        alignment: { vertical: "center", wrapText: true },
+        border: baseBorder
+      };
+
+      const neutralStyle = {
+        font: { color: { rgb: "1E293B" }, sz: 10 },
+        alignment: { vertical: "center", wrapText: true },
+        border: baseBorder
+      };
+
+      for (let r = 0; r < aoa.length; r++) {
+        for (let c = 0; c < headers.length; c++) {
+          const cellRef = XLSX.utils.encode_cell({ r, c });
+          if (!ws[cellRef]) continue;
+          if (r === 0) {
+            ws[cellRef].s = headerStyle;
+          } else {
+            const dec = rowDecisions[r - 1];
+            if (dec === "Approuvé") {
+              ws[cellRef].s = approvedStyle;
+            } else if (dec === "Refusé") {
+              ws[cellRef].s = refusedStyle;
+            } else {
+              ws[cellRef].s = neutralStyle;
+            }
+          }
+        }
+      }
+
+      // Ajuster automatiquement la largeur des colonnes
+      ws["!cols"] = headers.map((h, cIdx) => {
+        let maxLen = String(h).length + 3;
+        for (let r = 1; r < aoa.length; r++) {
+          const valStr = String(aoa[r][cIdx] ?? "");
+          if (valStr.length > maxLen) {
+            maxLen = Math.min(valStr.length + 2, 45);
+          }
+        }
+        return { wch: Math.max(maxLen, 12) };
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Résultats");
+      XLSX.writeFile(wb, `Resultats_${batch.name.replace(/\s+/g, "_")}.xlsx`);
+    }
+
+    // ==================== VOTE MEMBRE ====================
+    function renderMemberCoteSelect() {
+      const select = document.getElementById("vote-cote-select");
+      if (!select) return;
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- Sélectionner une cote --</option>` +
+        cotesList.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      if (currentVal && cotesList.includes(currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    let memberBatchProgressMap = {};
+    let unsubAllMemberVotes = [];
+
+    function cleanupMemberBatchListeners() {
+      unsubAllMemberVotes.forEach(fn => { if (typeof fn === "function") fn(); });
+      unsubAllMemberVotes = [];
+    }
+
+    function setupMemberView() {
+      const actives = batches.filter(b => isBatchActive(b));
+      const noBatch = document.getElementById("member-no-batch");
+      const overview = document.getElementById("member-batches-overview");
+      const area = document.getElementById("member-vote-area");
+
+      if (!actives.length) {
+        cleanupMemberBatchListeners();
+        noBatch.classList.remove("hidden");
+        overview.classList.add("hidden");
+        area.classList.add("hidden");
+        return;
+      }
+
+      noBatch.classList.add("hidden");
+      overview.classList.remove("hidden");
+      area.classList.remove("hidden");
+
+      if (!selectedMemberBatchId || !actives.some(b => b.id === selectedMemberBatchId)) {
+        selectedMemberBatchId = actives[0].id;
+      }
+
+      cleanupMemberBatchListeners();
+      const { doc, onSnapshot } = window.firestoreOps;
+      const userKey = emailToKey(currentUser.email);
+      const legacyKey = currentUser.email.toLowerCase();
+
+      actives.forEach(b => {
+        const unsub = onSnapshot(doc(window.db, "dekhockey", b.id), (snap) => {
+          const allVotes = snap.exists() ? (snap.data().votes || {}) : {};
+          const myV = allVotes[userKey] || allVotes[legacyKey] || {};
+          memberBatchProgressMap[b.id] = Object.keys(myV).length;
+          renderMemberBatchesOverview(actives);
+        });
+        unsubAllMemberVotes.push(unsub);
+      });
+
+      renderMemberBatchesOverview(actives);
+      listenBatchVotes(selectedMemberBatchId);
+    }
+
+    function renderMemberBatchesOverview(actives) {
+      const listEl = document.getElementById("member-batches-list");
+      const countEl = document.getElementById("member-batches-count");
+      if (!listEl) return;
+
+      countEl.textContent = `${actives.length} liste${actives.length > 1 ? "s" : ""}`;
+
+      listEl.innerHTML = actives.map(b => {
+        const total = b.players.length;
+        const done = memberBatchProgressMap[b.id] || 0;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        const isSelected = b.id === selectedMemberBatchId;
+        const isCompleted = done >= total && total > 0;
+
+        return `
+          <div onclick="changeMemberBatch('${escapeHtml(b.id)}')"
+            class="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-3 transition ${isSelected ? "bg-blue-50/70" : "bg-white hover:bg-slate-50"}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(b.name)}</span>
+                ${b.seasonName ? `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">${escapeHtml(b.seasonName)}</span>` : ""}
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="w-24 bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div class="${isCompleted ? "bg-emerald-600" : "bg-blue-600"} h-2 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+              <span class="text-xs font-bold ${isCompleted ? "text-emerald-700" : "text-slate-700"} w-16 text-right">
+                ${done} / ${total} (${pct}%)
+              </span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function changeMemberBatch(id) {
+      if (selectedMemberBatchId === id) return;
+      selectedMemberBatchId = id;
+      currentIndex = 0;
+      const actives = batches.filter(b => isBatchActive(b));
+      renderMemberBatchesOverview(actives);
+      listenBatchVotes(id);
+    }
+
+    function listenBatchVotes(batchId) {
+      const { doc, onSnapshot } = window.firestoreOps;
+      if (unsubVotes) unsubVotes();
+      unsubVotes = onSnapshot(doc(window.db, "dekhockey", batchId), (snap) => {
+        currentVotes = snap.exists() ? (snap.data().votes || {}) : {};
+        renderCard();
+      });
+    }
+
+    function renderCard() {
+      const batch = batches.find(b => b.id === selectedMemberBatchId);
+      if (!batch) return;
+
+      const myVotes = getMemberVotesObj(currentVotes, currentUser.email);
+      const total = batch.players.length;
+      const doneCount = Object.keys(myVotes).length;
+      const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+      document.getElementById("progress-label").textContent =
+        currentIndex < total ? `Dossier ${currentIndex + 1} sur ${total}` : `Terminé (${total} / ${total})`;
+      document.getElementById("progress-percent").textContent = `${pct}%`;
+      document.getElementById("progress-fill").style.width = `${pct}%`;
+
+      const card = document.getElementById("vote-card");
+      const doneBox = document.getElementById("vote-completed");
+
+      if (currentIndex >= total) {
+        card.classList.add("hidden");
+        doneBox.classList.remove("hidden");
+        return;
+      }
+
+      card.classList.remove("hidden");
+      doneBox.classList.add("hidden");
+
+      const p = batch.players[currentIndex];
+      const orderedCols = getBatchOrderedColumns(batch);
+      const { firstNameCol, lastNameCol, curCoteCol, reqCoteCol, reasonCol } = identifyColumns(orderedCols);
+
+      const displayName = getPlayerDisplayName(p, orderedCols);
+      const curCoteVal = curCoteCol ? getPlayerFieldValue(p, curCoteCol) : p.currentRating;
+      const reqCoteVal = reqCoteCol ? getPlayerFieldValue(p, reqCoteCol) : p.requestedRating;
+      const reasonVal = reasonCol ? getPlayerFieldValue(p, reasonCol) : p.reason;
+
+      document.getElementById("player-name").textContent = displayName;
+      document.getElementById("player-current-cote").textContent = curCoteVal;
+      document.getElementById("player-requested-cote").textContent = reqCoteVal;
+
+      const excludedCols = new Set([firstNameCol, lastNameCol, curCoteCol, reqCoteCol, reasonCol].filter(Boolean));
+      const detailCols = orderedCols.filter(col => !excludedCols.has(col));
+
+      const fieldsGrid = document.getElementById("player-all-fields-grid");
+      fieldsGrid.innerHTML = detailCols.map(col => {
+        const val = getPlayerFieldValue(p, col);
+        const label = isDDNColumn(col) ? "ÂGE" : col;
+        return `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 min-w-0">
+            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+            <span class="block text-sm font-bold text-slate-800 mt-0.5 break-all">${escapeHtml(val)}</span>
+          </div>
+        `;
+      }).join("");
+
+      const reasonBox = document.getElementById("player-reason-box");
+      if (reasonVal && reasonVal !== "-") {
+        reasonBox.classList.remove("hidden");
+        document.getElementById("player-reason").textContent = reasonVal;
+      } else {
+        reasonBox.classList.add("hidden");
+      }
+
+      const existing = myVotes[currentIndex];
+      const banner = document.getElementById("existing-vote-banner");
+      const noteInput = document.getElementById("vote-note");
+      const coteSelect = document.getElementById("vote-cote-select");
+
+      renderMemberCoteSelect();
+
+      if (existing) {
+        banner.classList.remove("hidden");
+        const txt = document.getElementById("existing-vote-text");
+        txt.textContent = existing.decision + (existing.proposedCote ? ` (${existing.proposedCote})` : "");
+        if (existing.decision === "Approuvé") {
+          txt.className = "uppercase text-emerald-700";
+        } else if (existing.decision === "Refusé") {
+          txt.className = "uppercase text-red-700";
+        } else {
+          txt.className = "uppercase text-slate-700";
+        }
+        noteInput.value = existing.note || "";
+        coteSelect.value = existing.proposedCote || "";
+      } else {
+        banner.classList.add("hidden");
+        noteInput.value = "";
+        const reqStr = String(reqCoteVal || "").trim();
+        coteSelect.value = cotesList.includes(reqStr) ? reqStr : "";
+      }
+
+      document.getElementById("btn-prev").disabled = currentIndex === 0;
+      document.getElementById("btn-next").disabled = currentIndex >= total - 1;
+    }
+
+    async function castVote(decision) {
+      const batch = batches.find(b => b.id === selectedMemberBatchId);
+      if (!batch) return;
+
+      const userKey = emailToKey(currentUser.email);
+      const note = document.getElementById("vote-note").value.trim();
+      const proposedCote = decision === "Abstention" ? "" : document.getElementById("vote-cote-select").value;
+      const idx = currentIndex;
+
+      currentIndex++;
+      const { doc, updateDoc } = window.firestoreOps;
+      await updateDoc(doc(window.db, "dekhockey", batch.id), {
+        [`votes.${userKey}.${idx}`]: { decision, proposedCote, note }
+      });
+    }
+
+    function goPrev() {
+      if (currentIndex > 0) {
+        currentIndex--;
+        renderCard();
+      }
+    }
+
+    function goNext() {
+      const batch = batches.find(b => b.id === selectedMemberBatchId);
+      if (batch && currentIndex < batch.players.length - 1) {
+        currentIndex++;
+        renderCard();
+      }
+    }
+
+    function restartReview() {
+      currentIndex = 0;
+      renderCard();
+    }
+  </script>
+</body>
+</html>
