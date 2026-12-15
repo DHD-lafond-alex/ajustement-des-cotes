@@ -1,3 +1,4 @@
+<!-- Version : v18 - DekHockey Drummond -->
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -232,8 +233,14 @@
             </div>
           </div>
 
+          <!-- Bannière batch verrouillée -->
+          <div id="batch-locked-banner" class="hidden bg-amber-50 border border-amber-300 text-amber-800 rounded-xl p-4 mb-4 flex items-center gap-3 text-sm font-semibold">
+            <span class="text-lg">🔒</span>
+            <span>Cette batch est actuellement verrouillée par l'administrateur. Vous pouvez consulter les fiches, mais le vote est désactivé.</span>
+          </div>
+
           <!-- Boutons de vote -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div id="member-vote-buttons" class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <button onclick="castVote('Refusé')"
               class="bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 hover:border-red-600 font-bold py-3.5 rounded-xl transition flex items-center justify-center gap-2">
               ✕ Refuser
@@ -414,10 +421,12 @@
           <table class="w-full text-left border-collapse text-sm">
             <thead>
               <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+                <th class="py-2 px-2 w-8"></th>
                 <th class="py-2 px-3">Batch</th>
                 <th class="py-2 px-3">Saison</th>
                 <th class="py-2 px-3">Dossiers</th>
                 <th class="py-2 px-3">Statut</th>
+                <th class="py-2 px-3 text-center">Verrouillé</th>
                 <th class="py-2 px-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -592,6 +601,7 @@
 
     let dragCoteIndex = null;
     let dragColIndex = null;
+    let dragBatchIndex = null;
 
     let unsubSettings = null;
     let unsubMembers = null;
@@ -1644,6 +1654,34 @@
       await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
     }
 
+    async function adminToggleLockBatch(id, isLocked) {
+      const { doc, setDoc } = window.firestoreOps;
+      const updated = batches.map(b => b.id === id ? { ...b, locked: Boolean(isLocked) } : b);
+      await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
+    }
+
+    function onBatchDragStart(e, idx) {
+      dragBatchIndex = idx;
+      e.dataTransfer.effectAllowed = "move";
+      e.currentTarget.classList.add("opacity-50");
+    }
+
+    function onBatchDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+    }
+
+    async function onBatchDrop(e, targetIdx) {
+      e.preventDefault();
+      if (dragBatchIndex === null || dragBatchIndex === targetIdx) return;
+      const updated = [...batches];
+      const [moved] = updated.splice(dragBatchIndex, 1);
+      updated.splice(targetIdx, 0, moved);
+      dragBatchIndex = null;
+      const { doc, setDoc } = window.firestoreOps;
+      await setDoc(doc(window.db, "dekhockey", "batches"), { list: updated });
+    }
+
     async function adminDeleteBatch(id) {
       if (!confirm("Supprimer cette batch et ses votes ?")) return;
       const { doc, setDoc, deleteDoc } = window.firestoreOps;
@@ -1674,15 +1712,22 @@
       const tbody = document.getElementById("admin-batches-tbody");
       if (!tbody) return;
       if (!batches.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Aucune batch importée.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Aucune batch importée.</td></tr>`;
         return;
       }
-      tbody.innerHTML = batches.map(b => {
+      tbody.innerHTML = batches.map((b, idx) => {
         const isSelected = b.id === selectedAdminBatchId;
         const activeNow = isBatchActive(b);
+        const isLocked = Boolean(b.locked);
         return `
-          <tr onclick="adminSelectBatch('${escapeHtml(b.id)}')"
+          <tr draggable="true"
+            ondragstart="onBatchDragStart(event, ${idx})"
+            ondragover="onBatchDragOver(event)"
+            ondrop="onBatchDrop(event, ${idx})"
+            ondragend="this.classList.remove('opacity-50')"
+            onclick="adminSelectBatch('${escapeHtml(b.id)}')"
             class="cursor-pointer transition ${isSelected ? "bg-blue-50/70" : "hover:bg-slate-50"}">
+            <td class="py-2.5 px-2 text-slate-400 select-none font-bold cursor-move text-center" title="Glisser pour réorganiser">☰</td>
             <td class="py-2.5 px-3 font-bold text-slate-900">
               ${isSelected ? `<span class="text-blue-600 mr-1.5">▶</span>` : ""}${escapeHtml(b.name)}
             </td>
@@ -1692,6 +1737,14 @@
               <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${activeNow ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}">
                 ${activeNow ? "Active" : "Fermée"}
               </span>
+            </td>
+            <td class="py-2.5 px-3 text-center" onclick="event.stopPropagation()">
+              <label class="inline-flex items-center justify-center gap-1.5 cursor-pointer select-none">
+                <input type="checkbox" ${isLocked ? "checked" : ""}
+                  onchange="adminToggleLockBatch('${escapeHtml(b.id)}', this.checked)"
+                  class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer" />
+                ${isLocked ? `<span class="text-[11px] font-bold text-amber-700">🔒</span>` : ""}
+              </label>
             </td>
             <td class="py-2.5 px-3 text-right space-x-3 text-xs font-semibold whitespace-nowrap" onclick="event.stopPropagation()">
               <button onclick="adminRenameBatch('${escapeHtml(b.id)}')" class="text-slate-600 hover:text-slate-900 hover:underline">Renommer</button>
@@ -2140,13 +2193,15 @@
         const isSelected = b.id === selectedMemberBatchId;
         const isCompleted = done >= total && total > 0;
 
+        const isLocked = Boolean(b.locked);
         return `
           <div onclick="changeMemberBatch('${escapeHtml(b.id)}')"
             class="cursor-pointer px-4 py-3 flex flex-wrap items-center justify-between gap-3 transition ${isSelected ? "bg-blue-50/70" : "bg-white hover:bg-slate-50"}">
             <div class="min-w-0">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(b.name)}</span>
                 ${b.seasonName ? `<span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">${escapeHtml(b.seasonName)}</span>` : ""}
+                ${isLocked ? `<span class="text-[11px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">🔒 Verrouillé</span>` : ""}
               </div>
             </div>
             <div class="flex items-center gap-3 shrink-0">
@@ -2269,13 +2324,29 @@
         coteSelect.value = cotesList.includes(reqStr) ? reqStr : "";
       }
 
+      const isLocked = Boolean(batch.locked);
+      const lockedBanner = document.getElementById("batch-locked-banner");
+      const voteBtnsContainer = document.getElementById("member-vote-buttons");
+
+      if (isLocked) {
+        lockedBanner.classList.remove("hidden");
+        voteBtnsContainer.classList.add("hidden");
+        noteInput.disabled = true;
+        coteSelect.disabled = true;
+      } else {
+        lockedBanner.classList.add("hidden");
+        voteBtnsContainer.classList.remove("hidden");
+        noteInput.disabled = false;
+        coteSelect.disabled = false;
+      }
+
       document.getElementById("btn-prev").disabled = currentIndex === 0;
       document.getElementById("btn-next").disabled = currentIndex >= total - 1;
     }
 
     async function castVote(decision) {
       const batch = batches.find(b => b.id === selectedMemberBatchId);
-      if (!batch) return;
+      if (!batch || batch.locked) return;
 
       const userKey = emailToKey(currentUser.email);
       const note = document.getElementById("vote-note").value.trim();
