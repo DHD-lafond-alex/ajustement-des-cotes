@@ -1833,9 +1833,18 @@
           });
 
           let statut = `<span class="text-xs font-semibold text-slate-400">En cours</span>`;
-          if (app > ref) statut = `<span class="text-xs font-bold text-emerald-600">Approuvé</span>`;
-          else if (ref > app) statut = `<span class="text-xs font-bold text-red-600">Refusé</span>`;
-          else if (app > 0 && app === ref) statut = `<span class="text-xs font-bold text-amber-600">Égalité</span>`;
+          const totalVotesCast = app + ref + abs;
+          if (totalVotesCast > 0) {
+            if (abs >= app && abs >= ref && abs > 0 && (abs > app || abs > ref)) {
+              statut = `<span class="text-xs font-bold text-amber-600">Abstention</span>`;
+            } else if (app > ref) {
+              statut = `<span class="text-xs font-bold text-emerald-600">Approuvé</span>`;
+            } else if (ref > app) {
+              statut = `<span class="text-xs font-bold text-red-600">Refusé</span>`;
+            } else {
+              statut = `<span class="text-xs font-bold text-amber-600">Égalité</span>`;
+            }
+          }
 
           const cotesSummary = Object.entries(coteCounts)
             .map(([c, n]) => `${escapeHtml(c)} (${n})`)
@@ -1885,7 +1894,7 @@
                   <span>Statut : ${statut}</span>
                   <span class="font-bold text-emerald-600">Approuvé : ${app}</span>
                   <span class="font-bold text-red-600">Refusé : ${ref}</span>
-                  <span class="font-bold text-slate-500">Abstention : ${abs}</span>
+                  <span class="font-bold text-amber-600">Abstention : ${abs}</span>
                   ${cotesSummary ? `<span class="text-slate-700">Cotes proposées : <strong class="text-blue-700">${cotesSummary}</strong></span>` : ""}
                 </div>
                 ${memberDetails.length ? `<div class="flex flex-wrap gap-1.5 mt-2">${memberDetails.join("")}</div>` : ""}
